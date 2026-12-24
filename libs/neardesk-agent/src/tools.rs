@@ -694,7 +694,7 @@ impl FileTools {
                 return Err(error);
             }
         };
-        let status = result["status"].as_str().unwrap_or("unknown");
+        let status = result["status"].as_str().unwrap_or("unknown").to_owned();
         if name == "neardesk_bootstrap_host" && !dry_run {
             let state = if status == "healthy" { crate::managed_hosts::ManagedState::Healthy } else { crate::managed_hosts::ManagedState::Failed };
             let error = (status != "healthy").then_some(status.to_owned());
@@ -1216,7 +1216,7 @@ impl AgentTools for FileTools {
             json!({"name":"neardesk_revoke_host","description":"Revoke a trusted-group host, disable its permissions, suspend its Managed Host record and return the recovery path for re-enrollment.",
                 "inputSchema":{"type":"object","properties":{"host_id":{"type":"string"},"revoked_by":{"type":"string"},"reason":{"type":"string"}},"required":["host_id","revoked_by"],"additionalProperties":false}}),
             json!({"name":"neardesk_rotate_host_keys","description":"Rotate a trusted-group host's device and peer keys. The old identity is retained with a bounded grace timestamp, while the new identity must complete mutual authentication and local confirmation before permissions return.",
-                "inputSchema":{"type":"object","properties":{"host_id":{"type":"string"},"new_device_public_key":{"type":"string"},"new_peer_public_key":{"type":"string"},"certificate":{"type":"string"},"rotated_by":{"type":"string"},"grace_period_ms":{"type":"integer","minimum":0,"maximum":2592000000}},"required":["host_id","new_device_public_key","new_peer_public_key","rotated_by"],"additionalProperties":false}}),
+                "inputSchema":{"type":"object","properties":{"host_id":{"type":"string"},"new_device_public_key":{"type":"string"},"new_peer_public_key":{"type":"string"},"certificate":{"type":"string"},"rotated_by":{"type":"string"},"grace_period_ms":{"type":"integer","minimum":0,"maximum":2_592_000_000_u64}},"required":["host_id","new_device_public_key","new_peer_public_key","rotated_by"],"additionalProperties":false}}),
             json!({"name":"neardesk_host_routes","description":"Report the unified route plan for a trusted-group host. It distinguishes LAN direct, overlay direct, NearDesk proxy, user ProxyJump and the intentionally unconfigured relay path. The result is a route plan until a live operation confirms delivery.",
                 "inputSchema":{"type":"object","properties":{"host_id":{"type":"string"}},"required":["host_id"],"additionalProperties":false}}),
             json!({"name":"neardesk_distributed_pc_context","description":"Return the AI时代的分布式PC context for the local control center and an optional target host, including host identity, working directory, route plan, emergency stop and a requested permission check.",

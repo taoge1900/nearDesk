@@ -11,6 +11,7 @@ extractor
 __pycache__
 src/version.rs
 *dmg
+/dist/*.dmg.sha256
 *exe
 *tgz
 cert.pfx

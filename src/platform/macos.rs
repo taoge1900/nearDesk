@@ -25,6 +25,7 @@ use hbb_common::{
 use base::message_proto::{DisplayInfo, Resolution};
 use include_dir::{include_dir, Dir};
 use objc::rc::autoreleasepool;
+use objc::runtime::{Object, Sel};
 use objc::{class, msg_send, sel, sel_impl};
 use scrap::{libc::c_void, quartz::ffi::*};
 use std::{
@@ -70,6 +71,17 @@ extern "C" {
     fn MacSetMode(display: u32, width: u32, height: u32, tryHiDPI: bool) -> BOOL;
     fn CGWarpMouseCursorPosition(newCursorPosition: CGPoint) -> CGError;
     fn CGAssociateMouseAndMouseCursorPosition(connected: BooleanT) -> CGError;
+}
+
+/// The service bypasses core_main. Select the bundle's identity before either
+/// executable opens preferences, IPC sockets or launchd templates.
+pub fn pin_neardesk_identity() {
+    if std::env::current_exe().is_ok_and(|exe| {
+        exe.ends_with("Contents/MacOS/NearDesk")
+            || (exe.ends_with("Contents/MacOS/service") && exe.with_file_name("NearDesk").is_file())
+    }) {
+        *hbb_common::config::APP_NAME.write().unwrap_or_else(|e| e.into_inner()) = "NearDesk".to_owned();
+    }
 }
 
 pub fn major_version() -> u32 {
@@ -1858,6 +1870,36 @@ fn get_server_start_time(sys: &mut System, path: &Path) -> Option<(i64, Pid)> {
         }
     }
     None
+}
+
+// The macOS tao tray calls these delegates in both Flutter and Sciter builds.
+#[no_mangle]
+pub(super) extern "C" fn handle_open_urls(_self: &Object, _cmd: Sel, _: id, urls: id) -> () {
+    use cocoa::foundation::NSArray;
+    use cocoa::foundation::NSURL;
+    use std::ffi::CStr;
+    unsafe {
+        for i in 0..NSArray::count(urls) {
+            let theurl = CStr::from_ptr(urls.objectAtIndex(i).absoluteString().UTF8String())
+                .to_string_lossy()
+                .into_owned();
+            std::thread::spawn(move || crate::handle_url_scheme(theurl));
+        }
+    }
+}
+
+// Customize the service opening logic.
+#[no_mangle]
+extern "C" fn service_should_handle_reopen(
+    _obj: &Object,
+    _sel: Sel,
+    _sender: id,
+    _has_visible_windows: BOOL,
+) -> BOOL {
+    log::debug!("Invoking the main application");
+    std::thread::spawn(move || crate::handle_url_scheme("".to_string()));
+    // Prevent default logic.
+    NO
 }
 
 pub fn handle_application_should_open_untitled_file() {

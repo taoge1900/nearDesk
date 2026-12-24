@@ -700,6 +700,7 @@ impl Client {
         // leaves an agent whose sockets are not closed when the parked handshake ends
         // without a session (measured 2026-11-27: thousands of leaked UDP sockets after
         // hours of parking, which then starved the user's first manual connect).
+        #[cfg(windows)]
         if crate::agent_bridge::standby::PARKING.try_with(|_| ()).is_ok() {
             return false;
         }

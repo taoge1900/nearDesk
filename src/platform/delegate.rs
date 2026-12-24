@@ -1,3 +1,4 @@
+use super::macos::handle_open_urls;
 use std::{ffi::c_void, rc::Rc};
 
 #[cfg(target_os = "macos")]
@@ -183,36 +184,6 @@ extern "C" fn handle_menu_item(this: &mut Object, _: Sel, item: id) {
             (*inner).command(tag as u32);
         }
     }
-}
-
-#[no_mangle]
-extern "C" fn handle_open_urls(_self: &Object, _cmd: Sel, _: id, urls: id) -> () {
-    use cocoa::foundation::NSArray;
-    use cocoa::foundation::NSURL;
-    use std::ffi::CStr;
-    unsafe {
-        for i in 0..urls.count() {
-            let theurl = CStr::from_ptr(urls.objectAtIndex(i).absoluteString().UTF8String())
-                .to_string_lossy()
-                .into_owned();
-            log::debug!("URL received: {}", theurl);
-            std::thread::spawn(move || crate::handle_url_scheme(theurl));
-        }
-    }
-}
-
-// Customize the service opening logic.
-#[no_mangle]
-fn service_should_handle_reopen(
-    _obj: &Object,
-    _sel: Sel,
-    _sender: id,
-    _has_visible_windows: BOOL,
-) -> BOOL {
-    log::debug!("Invoking the main rustdesk process");
-    std::thread::spawn(move || crate::handle_url_scheme("".to_string()));
-    // Prevent default logic.
-    NO
 }
 
 unsafe fn make_menu_item(title: &str, key: &str, tag: u32) -> *mut Object {

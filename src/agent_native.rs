@@ -161,12 +161,12 @@ async fn open_tunnel(
     deadline: tokio::time::Instant,
 ) -> Result<NativeTunnel, String> {
     let dial = negotiate(deadline, || async {
+        let connect = Box::pin(Client::start(id, key, token, ConnType::PORT_FORWARD, interface.clone()));
         // Background work must not take the parked interactive transport; see
         // agent_bridge::standby::BACKGROUND.
-        crate::agent_bridge::standby::BACKGROUND
-            .scope((), Box::pin(Client::start(id, key, token, ConnType::PORT_FORWARD, interface.clone())))
-            .await
-            .map_err(|error| error.to_string())
+        #[cfg(windows)]
+        let connect = crate::agent_bridge::standby::BACKGROUND.scope((), connect);
+        connect.await.map_err(|error| error.to_string())
     });
     let ((stream, direct, pk, kcp, _kind), (feedback, rendezvous)) =
         if let Some(failure) = network_failure {

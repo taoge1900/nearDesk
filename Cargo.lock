@@ -7297,6 +7297,7 @@ dependencies = [
  "kcp-sys",
  "keepawake",
  "lazy_static",
+ "libc",
  "libpulse-binding",
  "libpulse-simple-binding",
  "libsamplerate-sys",

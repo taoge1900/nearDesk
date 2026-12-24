@@ -80,6 +80,8 @@ pub fn core_main() -> Option<Vec<String>> {
     }
     #[cfg(windows)]
     crate::platform::windows::lifecycle::pin_identity();
+    #[cfg(target_os = "macos")]
+    crate::platform::pin_neardesk_identity();
     #[cfg(all(windows, feature = "flutter"))]
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--sync-worker") {
         if std::env::args_os().nth(2).is_some() { std::process::exit(2); }

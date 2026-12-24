@@ -168,6 +168,7 @@ def make_parser():
         type=str
     )
     if osx:
+        parser.add_argument('--dmg', action='store_true', help='Create a local macOS disk image in dist/')
         parser.add_argument(
             '--screencapturekit',
             action='store_true',
@@ -894,28 +895,34 @@ def build_deb_from_folder(version, binary_folder, want_drm=False):
     os.chdir("..")
 
 
-def build_flutter_dmg(version, features):
+def build_flutter_dmg(version, features, create_dmg=False):
     if not skip_cargo:
-        # set minimum osx build target, now is 10.14, which is the same as the flutter xcode project
         system2(
-            f'MACOSX_DEPLOYMENT_TARGET=10.14 cargo build --locked --features {features} --release')
-    # copy dylib
-    system2(
-        "cp target/release/libneardesk.dylib target/release/neardesk.dylib")
-    os.chdir('flutter')
-    # cargo builds a single-arch dylib for the host; restrict Xcode to the same arch
-    # so the universal-by-default ARCHS_STANDARD doesn't try to link a missing slice.
-    # FLUTTER_XCODE_* env vars are forwarded to xcodebuild as build settings.
+            f'MACOSX_DEPLOYMENT_TARGET=12.3 cargo build --locked --lib --bin service --features {features} --release')
+
     mac_arch = 'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86_64'
-    system2(
-        f'FLUTTER_XCODE_ARCHS={mac_arch} FLUTTER_XCODE_ONLY_ACTIVE_ARCH=YES flutter build macos --release')
-    system2('cp -rf ../target/release/service ./build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS/')
-    '''
-    system2(
-        "create-dmg --volname \"RustDesk Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon RustDesk.app 200 190 --hide-extension RustDesk.app rustdesk.dmg ./build/macos/Build/Products/Release/RustDesk.app")
-    os.rename("rustdesk.dmg", f"../rustdesk-{version}.dmg")
-    '''
-    os.chdir("..")
+    subprocess.run(['flutter', 'build', 'macos', '--release'], cwd='flutter', check=True,
+                   env=dict(os.environ, FLUTTER_XCODE_ARCHS=mac_arch, FLUTTER_XCODE_ONLY_ACTIVE_ARCH='YES'))
+    app = Path(flutter_build_dir_2) / 'NearDesk.app'
+    shutil.copy2('target/release/service', app / 'Contents/MacOS/service')
+    identity = os.environ.get('NEARDESK_MAC_SIGN_IDENTITY') or '-'
+    subprocess.run(['bash', '.github/scripts/sign-macos-app.sh', app, identity,
+                    'flutter/macos/Runner/Release.entitlements'], check=True)
+
+    if create_dmg:
+        import tempfile
+        output = Path('dist') / f'NearDesk-{version}-macos-{mac_arch}.dmg'
+        output.parent.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory() as stage:
+            subprocess.run(['ditto', app, Path(stage) / app.name], check=True)
+            (Path(stage) / 'Applications').symlink_to('/Applications')
+            subprocess.run(['hdiutil', 'create', '-volname', 'NearDesk', '-srcfolder', stage,
+                            '-format', 'UDZO', '-ov', output], check=True)
+        subprocess.run(['hdiutil', 'verify', output], check=True)
+        with output.with_suffix('.dmg.sha256').open('w') as checksum:
+            subprocess.run(['shasum', '-a', '256', output.name], cwd=output.parent,
+                           stdout=checksum, check=True)
+        print(f'{output} ({output.stat().st_size} bytes)')
 
 
 def build_flutter_arch_manjaro(version, features):
@@ -1062,8 +1069,7 @@ def main():
     else:
         if flutter:
             if osx:
-                build_flutter_dmg(version, features)
-                pass
+                build_flutter_dmg(version, features, args.dmg)
             else:
                 # system2(
                 #     'mv target/release/bundle/deb/rustdesk*.deb ./flutter/rustdesk.deb')

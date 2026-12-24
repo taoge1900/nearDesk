@@ -10,6 +10,7 @@ fn build_windows() {
 
 #[cfg(target_os = "macos")]
 fn build_mac() {
+    println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/libneardesk.dylib");
     let file = "src/platform/macos.mm";
     let mut b = cc::Build::new();
     if let Ok(os_version::OsVersion::MacOS(v)) = os_version::detect() {

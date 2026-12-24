@@ -485,6 +485,7 @@ struct NativeRoute {
     pin: Vec<u8>,
     requests: tokio::sync::mpsc::Sender<Request>,
 }
+/// cbindgen:ignore
 type Offers = BTreeMap<[u8;32], NativeRoute>;
 fn offers() -> &'static Mutex<Offers> {
     static OFFERS: OnceLock<Mutex<Offers>> = OnceLock::new();
