@@ -970,11 +970,18 @@ async fn handle(data: Data, stream: &mut Connection) {
             None => {
                 let value;
                 if name.starts_with("ssh-trust:") {
-                    let request = name.clone();
-                    value = match tokio::task::spawn_blocking(move || crate::agent_bridge::ssh_trust::service_request(&request)).await {
-                        Ok(reply) => reply,
-                        Err(error) => Some(serde_json::json!({"error":error.to_string()}).to_string()),
-                    };
+                    #[cfg(target_os = "android")]
+                    {
+                        value = Some(serde_json::json!({"error": "SSH trust is unavailable on Android"}).to_string());
+                    }
+                    #[cfg(not(target_os = "android"))]
+                    {
+                        let request = name.clone();
+                        value = match tokio::task::spawn_blocking(move || crate::agent_bridge::ssh_trust::service_request(&request)).await {
+                            Ok(reply) => reply,
+                            Err(error) => Some(serde_json::json!({"error":error.to_string()}).to_string()),
+                        };
+                    }
                 } else if name.starts_with("contact-access:") {
                     let request = name.clone();
                     value = match tokio::task::spawn_blocking(move || crate::contact_access::service_request(&request)).await {

@@ -396,6 +396,8 @@ impl RendezvousMediator {
                                 old_latency = 0;
                             }
                         }
+                        #[cfg(target_os = "macos")]
+                        crate::common::network_path::refresh(&host);
                         rz.register_peer(Sink::Framed(&mut socket, &addr)).await?;
                         last_register_sent = now;
                     }

@@ -337,6 +337,7 @@ impl CmHistory {
         super::outbox::receive(&self.peer, id, text, markdown)
     }
 
+    #[cfg(not(target_os = "ios"))]
     pub fn incoming(&mut self, data: &crate::ipc::Data) {
         use crate::ipc::{Data, FS};
         if let Data::Login { peer_id, name, peer_platform, peer_ip, authorized, .. } = data {
@@ -420,6 +421,7 @@ impl CmHistory {
     }
 
     /// Called after IPC accepts an outgoing message; file records follow disk acknowledgements.
+    #[cfg(not(target_os = "ios"))]
     pub fn outgoing(&mut self, data: &crate::ipc::Data) {
         use crate::ipc::Data;
         if self.peer.is_empty() {

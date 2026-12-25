@@ -443,6 +443,7 @@ pub async fn open_stream(link: Link) -> ResultType<hbb_common::nearlink_stream::
 /// *IP*, with a port that belongs to a different socket and is therefore replaced by the convention.
 /// Both are probed: this end must send, or its NAT drops the caller's packets, and only one of the
 /// two families will actually carry.
+#[cfg(not(target_os = "ios"))]
 pub async fn accept_for_session(
     caller_v4: SocketAddr,
     caller_v6: SocketAddr,

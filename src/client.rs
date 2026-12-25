@@ -94,6 +94,8 @@ use crate::ui_session_interface::SessionPermissionConfig;
 pub use super::lang::*;
 
 mod candidates;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+mod mobile_tcp;
 
 #[cfg(not(target_os = "linux"))]
 mod audio_playback;
@@ -550,6 +552,11 @@ impl Client {
                 (check_port(other_server, RENDEZVOUS_PORT), Vec::new(), true)
             }
         };
+
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if !interface.is_force_relay() && other_server.is_empty() {
+            crate::common::network_path::refresh(&rendezvous_server);
+        }
 
         // Same relay gate as the v6 socket below: under any forced relay the v6 punch cannot
         // be used, so probing v6 reachability is wasted work on every such connection.
@@ -1548,6 +1555,16 @@ impl Client {
         // can quietly satisfy "the session ran over nearlink".
         if !nearlink_only && allow_tcp_punch && peer_usable {
             let fut = connect_tcp_local(peer, Some(local_addr), connect_timeout);
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            let fut = async move {
+                if !is_local && !use_ws() && !Config::is_proxy() && local_addr.is_ipv4()
+                    && crate::common::udp_candidates::needs_candidate_search(peer)
+                {
+                    mobile_tcp::punch(peer, local_addr, connect_timeout).await
+                } else {
+                    fut.await
+                }
+            };
             direct_futures.push(
                 async move {
                     let conn = fut.await?;
@@ -3853,8 +3870,11 @@ impl LoginConfigHandler {
             _ => {}
         }
 
-        lr.ssh_pair = self.remember && (self.pending_password_choice.is_some()
-            || !self.config.password.is_empty() || crate::agent_bridge::ssh_trust::saved_pin(&self.config).is_some());
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            lr.ssh_pair = self.remember && (self.pending_password_choice.is_some()
+                || !self.config.password.is_empty() || crate::agent_bridge::ssh_trust::saved_pin(&self.config).is_some());
+        }
         lr.ssh_login = self.ssh_login;
         if self.conn_type == ConnType::PORT_FORWARD && self.port_forward_multiplex {
             lr.ssh_login_key = self.ssh_login_key.clone();

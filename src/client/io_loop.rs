@@ -85,6 +85,7 @@ pub struct Remote<T: InvokeUiSession> {
     pending_file_actions: HashMap<i32, usize>,
     chat_receipt: Option<(String, std::sync::mpsc::SyncSender<()>)>,
     chat_peer_key: Option<String>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     sync_replies: crate::sync::wire_client::SessionReplies,
     timer: crate::RustDeskInterval,
     last_job_update: Instant,
@@ -147,6 +148,7 @@ impl<T: InvokeUiSession> Remote<T> {
             pending_file_actions: HashMap::new(),
             chat_receipt: None,
             chat_peer_key: None,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             sync_replies: crate::sync::wire_client::SessionReplies::new(),
             timer: crate::rustdesk_interval(time::interval(SEC30)),
             last_job_update: Instant::now(),
@@ -879,6 +881,11 @@ impl<T: InvokeUiSession> Remote<T> {
                     let _ = result.send(serde_json::json!({"state":"unavailable"}).to_string());
                 }
             }
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            Data::SyncWorkspace(_, result, _) => {
+                let _ = result.send(serde_json::json!({"error":"Workspace sync requires a desktop client"}).to_string());
+            }
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             Data::SyncWorkspace(request, result, progress) => {
                 if !self.handler.is_file_transfer() || self.handler.lc.read().unwrap().peer_info.is_none() {
                     let _ = result.send(serde_json::json!({"error":"file session is not authenticated"}).to_string());
@@ -2104,14 +2111,17 @@ impl<T: InvokeUiSession> Remote<T> {
                                 }
                             }
                         }
+                        #[cfg(not(any(target_os = "android", target_os = "ios")))]
                         Some(file_response::Union::SyncMutationReply(x)) => {
                             self.sync_replies.route_mutation(x);
                         }
+                        #[cfg(not(any(target_os = "android", target_os = "ios")))]
                         Some(file_response::Union::SyncIndex(x)) => {
                             // Task 20: sync traffic owns a dedicated id range, so this
                             // arm is the whole dispatch — no job-table interaction.
                             self.sync_replies.route_index(x);
                         }
+                        #[cfg(not(any(target_os = "android", target_os = "ios")))]
                         Some(file_response::Union::SyncBlock(x)) => {
                             self.sync_replies.route_block(x);
                         }

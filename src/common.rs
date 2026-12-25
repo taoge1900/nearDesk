@@ -41,6 +41,8 @@ use crate::{
 };
 
 mod ipv6_probe;
+#[cfg(any(target_os = "macos", target_os = "android", target_os = "ios"))]
+pub(crate) mod network_path;
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) mod network_changes;
 
@@ -665,10 +667,9 @@ pub fn test_nat_type() {
     use std::sync::atomic::{AtomicBool, Ordering};
     std::thread::spawn(move || {
         static IS_RUNNING: AtomicBool = AtomicBool::new(false);
-        if IS_RUNNING.load(Ordering::SeqCst) {
+        if IS_RUNNING.swap(true, Ordering::SeqCst) {
             return;
         }
-        IS_RUNNING.store(true, Ordering::SeqCst);
 
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         crate::ipc::get_socks_ws();
@@ -724,6 +725,7 @@ async fn test_nat_type_() -> ResultType<bool> {
         if i == 0 {
             // reuse the local addr is required for nat test
             local_addr = Some(socket.local_addr());
+            #[cfg(not(any(target_os = "macos", target_os = "android", target_os = "ios")))]
             Config::set_option(
                 "local-ip-addr".to_owned(),
                 socket.local_addr().ip().to_string(),
@@ -757,6 +759,11 @@ async fn test_nat_type_() -> ResultType<bool> {
         } else {
             NatType::SYMMETRIC
         };
+        #[cfg(any(target_os = "macos", target_os = "android", target_os = "ios"))]
+        if !network_path::record(&server1, local_addr, t) {
+            return Ok(false);
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "android", target_os = "ios")))]
         Config::set_nat_type(t as _);
         log::info!("Tested nat type: {:?} in {:?}", t, start.elapsed());
     }

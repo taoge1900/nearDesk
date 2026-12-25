@@ -512,7 +512,13 @@ pub fn service_request(name: &str) -> Option<String> {
     })
 }
 
-#[cfg(feature = "flutter")]
+#[cfg(all(feature = "flutter", target_os = "ios"))]
+pub fn ui_request(name: &str) -> Option<String> {
+    name.strip_prefix(PREFIX)?;
+    Some(serde_json::json!({"error": "iOS 不提供本机权限服务"}).to_string())
+}
+
+#[cfg(all(feature = "flutter", not(target_os = "ios")))]
 pub fn ui_request(name: &str) -> Option<String> {
     let raw = name.strip_prefix(PREFIX)?;
     let result = (|| -> Result<String, String> {

@@ -370,6 +370,7 @@ async fn deliver(delivery: Delivery) -> ResultType<(String, String)> {
     wait_for_delivery_ack(&mut receive, &expected).await
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 async fn wait_for_delivery_ack(
     receive: &mut tokio::sync::mpsc::UnboundedReceiver<crate::ipc::Data>,
     expected: &str,
@@ -504,7 +505,11 @@ fn send_record(peer: &str, id: &str, addresses: Vec<SocketAddr>, key: sign::Publ
                     // still accept the byte-identical version 2 plain-text exchange.
                     version: if row.kind == KIND_MARKDOWN { 3 } else { 2 },
                     identity: signer.public_key().0.to_vec(), from: Config::get_id(),
-                    to: to.clone(), name: crate::whoami_hostname(),
+                    to: to.clone(),
+                    #[cfg(target_os = "ios")]
+                    name: crate::hostname(),
+                    #[cfg(not(target_os = "ios"))]
+                    name: crate::whoami_hostname(),
                     platform: std::env::consts::OS.into(), key: public.0.to_vec(),
                 };
                 match exchange(address, hello, secret, &key, &signer, &row.id, &row.text, row.recipient_key.as_deref()).await {

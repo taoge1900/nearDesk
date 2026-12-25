@@ -171,6 +171,10 @@ impersonate_system = { git = "https://github.com/rustdesk-org/impersonate-system
 shared_memory = "0.12"
 tauri-winrt-notification = "0.1"
 
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+libc = "0.2"
+neardesk-update = { path = "libs/neardesk-update" }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc = "0.2"
 cocoa = "0.24"

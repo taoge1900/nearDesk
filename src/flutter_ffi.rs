@@ -2922,7 +2922,9 @@ pub fn main_get_common(key: String) -> String {
     if let Some(id) = key.strip_prefix("workspace-sync-resident:") {
         return if crate::sync::workspace::has_active_folders(id) { "Y" } else { "N" }.into();
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if key == "local-ssh-profiles" { return crate::agent_bridge::ssh_trust::local_profiles(); }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if key == "local-ssh-status" { return crate::agent_bridge::ssh_trust::local_status(); }
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     if let Some(args) = key.strip_prefix("contact-ssh-plan:") {
@@ -2934,6 +2936,7 @@ pub fn main_get_common(key: String) -> String {
     if let Some(reply) = crate::agent_bridge::diagnostics::query(&key) { return reply; }
     if let Some(reply) = crate::conversation::lan_chat::query(&key) { return reply; }
     if let Some(reply) = crate::contact_access::ui_request(&key) { return reply; }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(raw) = key.strip_prefix("conversation-attachment-folder:") {
         let args = serde_json::from_str::<Vec<String>>(raw);
         return match args {

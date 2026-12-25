@@ -30,7 +30,7 @@ class WorkspaceSessions extends StatelessWidget {
   final Iterable<SyncTarget> folderPeers;
   final String localId;
   final bool localReady, allowApproval;
-  final VoidCallback? onNew, onLocal;
+  final VoidCallback? onNew, onLocal, onSaved;
   final void Function(WorkspaceHost, ContactListAction)? onAction;
   final Future<void> Function(Client)? onViewOnly;
   final CmFileModel? fileModel;
@@ -42,6 +42,7 @@ class WorkspaceSessions extends StatelessWidget {
       this.localId = '',
       this.localReady = false,
       this.onNew,
+      this.onSaved,
       this.onLocal,
       this.onAction,
       this.onViewOnly,
@@ -375,6 +376,12 @@ class WorkspaceSessions extends StatelessWidget {
                                       fontSize: 13,
                                       color: Color(0xffcedbec)))))),
               ]),
+              if (onSaved != null)
+                IconButton(
+                    tooltip: '已保存连接',
+                    onPressed: onSaved,
+                    color: ink,
+                    icon: const Icon(Icons.bookmarks_outlined)),
               if (onNew != null)
                 FilledButton.icon(
                     onPressed: onNew,

@@ -803,6 +803,12 @@ impl<T: InvokeUiSession> Session<T> {
         })
     }
 
+    #[cfg(target_os = "ios")]
+    pub fn open_profiled_terminal(&self, _request: &str) -> Result<(), String> {
+        Err("Terminal profiles are unavailable on iOS".into())
+    }
+
+    #[cfg(not(target_os = "ios"))]
     pub fn open_profiled_terminal(&self, request: &str) -> Result<(), String> {
         if !self.supports_terminal_profiles() {
             return Err("The peer does not support Windows SSH / WSL profiles. Update NearDesk on the controlled computer.".into());

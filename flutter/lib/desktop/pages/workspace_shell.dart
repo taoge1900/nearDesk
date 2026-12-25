@@ -29,6 +29,7 @@ import 'remote_folders_page.dart';
 import 'sync_folders_page.dart';
 import 'conversation_page.dart';
 import 'contact_pair_dialog.dart';
+import '../../common/widgets/apple_connections.dart';
 import '../widgets/automatic_updates.dart';
 import '../widgets/copyable_contact_name.dart';
 import '../../models/received_files.dart';
@@ -441,17 +442,20 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     }
   }
 
-  Future<void> _addContact(String id) async {
-    if (_addingContact || !mounted || contactConnectionCode(id) == _folderSync.deviceId) return;
+  Future<void> _addContact(String id, {bool showSaved = false}) async {
+    if (_addingContact || !mounted || (id.isNotEmpty && contactConnectionCode(id) == _folderSync.deviceId)) return;
     _addingContact = true;
     try {
       final target = _visibleContacts.where((host) => host.id == id).firstOrNull;
+      final name = target == null || contactConnectionCode(id) == null
+          ? null : peerAuthLabel(id, hostname: target.hostname);
       final credentials = await showDialog<ContactCredentials>(
           context: context,
-          builder: (_) => ContactPairDialog(initialId: id, localId: _folderSync.deviceId,
-              targetName: target == null || contactConnectionCode(id) == null
-                  ? null
-                  : peerAuthLabel(id, hostname: target.hostname)));
+          builder: (_) => isMacOS
+              ? AppleConnections(initialId: id, localId: _folderSync.deviceId,
+                  showSaved: showSaved, targetName: name)
+              : ContactPairDialog(initialId: id, localId: _folderSync.deviceId,
+                  targetName: name));
       if (credentials == null || !mounted || credentials.id == _folderSync.deviceId) return;
       // Native authentication stores the password hash only after a successful
       // login. A discovery reply or a failed password never makes a contact ready.
@@ -633,6 +637,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 localId: gFFI.serverModel.deviceId,
                 localReady: stateGlobal.svcStatus.value == SvcStatus.ready,
                 onNew: () => _addContact(''), onLocal: _localAccess,
+                onSaved: isMacOS ? () => _addContact('', showSaved: true) : null,
                 onAction: _contactAction,
                 onViewOnly: bind.mainGetBuildinOption(key: kOptionEnablePermChangeInAcceptWindow) == 'N'
                     ? null : gFFI.serverModel.viewOnly,

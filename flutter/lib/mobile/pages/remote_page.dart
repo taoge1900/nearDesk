@@ -8,6 +8,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
 import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
+import 'package:flutter_hbb/mobile/widgets/remote_shortcut_bar.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
 import 'package:flutter_svg/svg.dart';
@@ -73,6 +74,25 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   late final StreamSubscription<bool> keyboardSubscription;
   final FocusNode _mobileFocusNode = FocusNode();
   final FocusNode _physicalFocusNode = FocusNode();
+  bool _orientationLocked = false;
+  Timer? _orientationTimer;
+
+  Future<void> _rotateSession({bool automatic = false}) async {
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    try {
+      await SystemChrome.setPreferredOrientations(automatic
+          ? const []
+          : portrait
+              ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+              : const [DeviceOrientation.portraitUp]);
+      if (mounted) setState(() => _orientationLocked = !automatic);
+    } on PlatformException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('当前设备无法切换屏幕方向，请检查旋转锁定或分屏模式。')));
+    }
+  }
+
   var _showEdit = false; // use soft keyboard
 
   Worker? _waylandKeyboardGateWorker;
@@ -142,6 +162,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   Future<void> dispose() async {
+    _orientationTimer?.cancel();
+    if (isAndroid || isIOS) {
+      unawaited(SystemChrome.setPreferredOrientations(const []));
+    }
     WidgetsBinding.instance.removeObserver(this);
     // Close the session up-front. `gFFI.close()` below only calls `sessionClose`
     // after several awaits (canvas save, image update, the `enable_soft_keyboard`
@@ -496,8 +520,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                       : Offstage(),
                 ],
               )),
-          body: Obx(
-            () => getRawPointerAndKeyBody(Overlay(
+          // Keep shortcut taps out of the remote mouse and touch listeners.
+          body: Stack(fit: StackFit.expand, children: [
+            Obx(() => getRawPointerAndKeyBody(Overlay(
               initialEntries: [
                 OverlayEntry(builder: (context) {
                   return Container(
@@ -508,10 +533,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                             child:
                                 OrientationBuilder(builder: (ctx, orientation) {
                               if (_currentOrientation != orientation) {
-                                Timer(const Duration(milliseconds: 200), () {
+                                _currentOrientation = orientation;
+                                _orientationTimer?.cancel();
+                                _orientationTimer = Timer(const Duration(milliseconds: 200), () {
+                                  if (!mounted) return;
                                   gFFI.dialogManager
                                       .resetMobileActionsOverlay(ffi: gFFI);
-                                  _currentOrientation = orientation;
                                   gFFI.canvasModel.updateViewStyle();
                                 });
                               }
@@ -529,8 +556,19 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   );
                 })
               ],
-            )),
-          )),
+            ))),
+            if (!isWebDesktop)
+              Align(
+                alignment: Alignment.topLeft,
+                child: SafeArea(
+                  bottom: false,
+                  child: KeyHelpTools(
+                    keyboardIsVisible: keyboardIsVisible,
+                    showGestureHelp: _showGestureHelp,
+                  ),
+                ),
+              ),
+          ])),
     );
   }
 
@@ -559,7 +597,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         mainAxisSize: MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
-          Row(
+          Flexible(child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: <Widget>[
                     IconButton(
                       color: Colors.white,
@@ -568,6 +608,21 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                         clientClose(sessionId, gFFI);
                       },
                     ),
+                    if (isAndroid || isIOS)
+                      Tooltip(
+                        message: _orientationLocked
+                            ? '旋转 90° · 长按恢复自动旋转'
+                            : '旋转 90°',
+                        triggerMode: TooltipTriggerMode.manual,
+                        child: GestureDetector(
+                          onLongPress: () => _rotateSession(automatic: true),
+                          child: IconButton(
+                            color: Colors.white,
+                            icon: const Icon(Icons.screen_rotation_outlined),
+                            onPressed: () => _rotateSession(),
+                          ),
+                        ),
+                      ),
                     IconButton(
                       color: Colors.white,
                       icon: Icon(Icons.tv),
@@ -634,7 +689,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                         showActions(widget.id);
                       },
                     ),
-                  ]),
+                  ]))),
           Obx(() => IconButton(
                 color: Colors.white,
                 icon: Icon(Icons.expand_more),
@@ -655,7 +710,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       !gFFI.inputModel.relativeMouseMode.value;
 
   Widget getBodyForMobile() {
-    final keyboardIsVisible = keyboardVisibilityController.isVisible;
     return Container(
         color: MyTheme.canvasColor,
         child: Stack(children: () {
@@ -666,9 +720,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               right: 10,
               child: QualityMonitor(gFFI.qualityMonitorModel),
             ),
-            KeyHelpTools(
-                keyboardIsVisible: keyboardIsVisible,
-                showGestureHelp: _showGestureHelp),
             SizedBox(
               width: 0,
               height: 0,
@@ -930,10 +981,11 @@ class KeyHelpTools extends StatefulWidget {
 }
 
 class _KeyHelpToolsState extends State<KeyHelpTools> {
+  static const _collapsedOption = 'mobile-shortcut-bar-collapsed';
+  late bool _collapsed = bind.mainGetLocalOption(key: _collapsedOption) == 'Y';
   var _more = true;
   var _fn = false;
   var _pin = false;
-  final _keyboardVisibilityController = KeyboardVisibilityController();
   final _key = GlobalKey();
 
   InputModel get inputModel => gFFI.inputModel;
@@ -959,17 +1011,28 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
         onPressed: onPressed);
   }
 
-  _updateRect() {
-    RenderObject? renderObject = _key.currentContext?.findRenderObject();
-    if (renderObject == null) {
-      return;
-    }
-    if (renderObject is RenderBox) {
-      final size = renderObject.size;
-      Offset pos = renderObject.localToGlobal(Offset.zero);
-      gFFI.cursorModel.keyHelpToolsVisibilityChanged(
-          Rect.fromLTWH(pos.dx, pos.dy, size.width, size.height),
-          widget.keyboardIsVisible);
+  void _toggleCollapsed() {
+    // A hidden Ctrl/Alt must not modify the next character typed.
+    if (!_collapsed) inputModel.resetModifiers();
+    setState(() => _collapsed = !_collapsed);
+    bind.mainSetLocalOption(
+        key: _collapsedOption, value: _collapsed ? 'Y' : 'N');
+  }
+
+  void _updateRect(Duration _) {
+    if (!mounted) return;
+    final box = _key.currentContext?.findRenderObject();
+    // The floating restore button never reserves a full row of the canvas.
+    final rect = !_collapsed && box is RenderBox && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+    final cursor = gFFI.cursorModel;
+    final previous = cursor.keyHelpToolsRectToAdjustCanvas;
+    final keyboardUnchanged =
+        cursor.lastKeyboardIsVisible == widget.keyboardIsVisible;
+    cursor.keyHelpToolsVisibilityChanged(rect, widget.keyboardIsVisible);
+    if (keyboardUnchanged && widget.keyboardIsVisible && previous != rect) {
+      gFFI.canvasModel.mobileFocusCanvasCursor();
     }
   }
 
@@ -980,10 +1043,9 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
         inputModel.shift ||
         inputModel.command;
 
+    WidgetsBinding.instance.addPostFrameCallback(_updateRect);
     if (!_pin && !hasModifierOn && !widget.requestShow) {
-      gFFI.cursorModel
-          .keyHelpToolsVisibilityChanged(null, widget.keyboardIsVisible);
-      return Offstage();
+      return const SizedBox.shrink();
     }
     final size = MediaQuery.of(context).size;
 
@@ -1117,24 +1179,16 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
       }),
     ];
     final space = size.width > 320 ? 4.0 : 2.0;
-    // 500 ms is long enough for this widget to be built!
-    Future.delayed(Duration(milliseconds: 500), () {
-      _updateRect();
-    });
-    return Container(
-        key: _key,
-        color: Color(0xAA000000),
-        padding: EdgeInsets.only(
-            top: _keyboardVisibilityController.isVisible ? 24 : 4, bottom: 8),
-        child: Wrap(
-          spacing: space,
-          runSpacing: space,
-          children: <Widget>[SizedBox(width: 9999)] +
-              modifiers +
-              keys +
-              (_fn ? fn : []) +
-              (_more ? more : []),
-        ));
+    return RemoteShortcutBar(
+      key: _key,
+      collapsed: _collapsed,
+      onToggle: _toggleCollapsed,
+      child: Wrap(
+        spacing: space,
+        runSpacing: space,
+        children: [...modifiers, ...keys, if (_fn) ...fn, if (_more) ...more],
+      ),
+    );
   }
 }
 

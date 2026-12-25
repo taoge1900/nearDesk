@@ -8,12 +8,10 @@ import Flutter
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
-    dummyMethodToEnforceBundling();
+    if let controller = window?.rootViewController as? FlutterViewController {
+      SavedConnections.register(controller.binaryMessenger)
+    }
+    retain_neardesk_bridge()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-  }
-    
-  public func dummyMethodToEnforceBundling() {
-      dummy_method_to_enforce_bundling();
-    session_get_rgba(nil, 0);
   }
 }

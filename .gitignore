@@ -67,3 +67,10 @@ libs/neardesk-agent/target/
 /target-build-*/
 /target-sync-*/
 /flutter/build-sync-*/
+# Device-specific trial builds, signing profiles and local checksums
+/dist/personal/
+/dist/mobile/
+/flutter/android/.kotlin/
+*.mobileprovision
+*.provisionprofile
+*.ipa

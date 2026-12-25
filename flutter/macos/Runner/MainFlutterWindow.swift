@@ -65,6 +65,7 @@ class MainFlutterWindow: NSWindow {
         // register self method handler
         let registrar = flutterViewController.registrar(forPlugin: "RustDeskPlugin")
         setMethodHandler(registrar: registrar)
+        SavedConnections.register(registrar.messenger)
 
         RegisterGeneratedPlugins(registry: flutterViewController)
 
